@@ -1,5 +1,23 @@
 #ifndef LUDO_HEADLESS
 #include <raylib.h>
+#ifdef __ANDROID__
+extern Camera2D stLudoView(void);
+extern int iLudoDirectory(char *, int);
+extern int iLudoTouch(int);
+extern int iLudoDown(void);
+extern Vector2 vLudoPoint(void);
+extern void vLudoClear(void);
+extern float fLudoDelta(void);
+extern void LudoSuspend(void);
+static int giReportError;
+#define LUDO_ROLL "Toque no dado"
+#define LUDO_NEW "Nova partida"
+#define LUDO_KEY iLudoTouch
+#else
+#define LUDO_ROLL "SPACE: Jogar dado"
+#define LUDO_NEW "ENTER: Reiniciar"
+#define LUDO_KEY IsKeyPressed
+#endif
 #include <stdio.h>
 #include <string.h>
 #endif
@@ -604,7 +622,7 @@ switch (pstGame->eState) {
 
     DrawText(
       pstGame->iPlayer == HUMAN_PLAYER ?
-        "SPACE: Jogar dado" : "CPU: Jogando...",
+        LUDO_ROLL : "CPU: Jogando...",
       iX + 15, 370, 18, DARKGRAY
     );
 
@@ -655,13 +673,24 @@ switch (pstGame->eState) {
     );
 
     DrawText(
-      "ENTER: Reiniciar",
+      LUDO_NEW,
       iX + 25, 400, 18, DARKGRAY
     );
 
     break;
 }
 
+#ifdef __ANDROID__
+  /* Alternativa direta para pecas sobrepostas ou muito pequenas. */
+  if (pstGame->eState == GAME_SELECT_PIECE && pstGame->iPlayer == HUMAN_PLAYER) {
+    for (i = 0; i < PIECE_COUNT; i++) {
+      if (iCanMovePiece(pstGame, i)) {
+        DrawRectangle(iX + 8 + 54*i, 680, 50, 56, DARKBLUE);
+        DrawText(TextFormat("B%d", i+1), iX + 18 + 54*i, 696, 22, WHITE);
+      }
+    }
+  }
+#endif
   /* Lista de jogadores. */
 
   for (i = 0; i < PLAYER_COUNT; i++) {
@@ -763,7 +792,8 @@ static void vReportOpen(const GAME *pstGame)
 {
   time_t tNow;
   struct tm *pstLocal;
-  char szStamp[32], szDate[32], szId[64], szLanName[80], szAiName[80];
+  char szStamp[32], szDate[32], szId[64], szLanName[1104], szAiName[1104];
+  char szDir[1024] = "";
   int i;
 
   memset(gastReport, 0, sizeof(gastReport));
@@ -771,6 +801,10 @@ static void vReportOpen(const GAME *pstGame)
   giPendingRoll = 0;
   giAutoRoll = 0;
 
+#ifdef __ANDROID__
+  giReportError = 1;
+  if (!iLudoDirectory(szDir, sizeof(szDir))) return;
+#endif
   tNow = time(NULL);
   pstLocal = localtime(&tNow);
   if (pstLocal == NULL ||
@@ -783,8 +817,8 @@ static void vReportOpen(const GAME *pstGame)
   /* Nao sobrescreve partidas anteriores, inclusive no mesmo segundo. */
   for (i = 0; i < 10000; i++) {
     sprintf(szId, "LUDO_%s_%04d", szStamp, i);
-    sprintf(szLanName, "%s.log", szId);
-    sprintf(szAiName, "%s.ai.log", szId);
+    sprintf(szLanName, "%s%s.log", szDir, szId);
+    sprintf(szAiName, "%s%s.ai.log", szDir, szId);
     if (!iReportExists(szLanName) && !iReportExists(szAiName))
       break;
   }
@@ -810,6 +844,9 @@ static void vReportOpen(const GAME *pstGame)
   vReportHeader(gfpLan, pstGame, szDate, szId, "LAN 1.0");
   vReportHeader(gfpAi, pstGame, szDate, szId, "LAN AI 1.0");
   vReportConfig();
+#ifdef __ANDROID__
+  giReportError = 0;
+#endif
   fflush(gfpAi);
 }
 
@@ -939,6 +976,10 @@ static void vReportClose(const GAME *pstGame)
           pstGame->eState == GAME_OVER ? "FINISHED" : "ABORTED");
   if (pstGame->eState == GAME_OVER)
     fprintf(gfpAi, "[Winner \"%c\"]\n", gacPlayerCode[pstGame->iPlayer]);
+#ifdef __ANDROID__
+  if (fflush(gfpLan) || fflush(gfpAi) || ferror(gfpLan) || ferror(gfpAi))
+    giReportError = 1;
+#endif
   if (ferror(gfpLan) || ferror(gfpAi))
     fputs("Ludo: erro de escrita nos relatorios.\n", stderr);
   if (fclose(gfpLan) != 0)
@@ -955,7 +996,11 @@ static void vUpdateGame(GAME *pstGame)
   int iPiece, iTimeout;
   float fDelta;
 
+#ifdef __ANDROID__
+  fDelta = fLudoDelta();
+#else
   fDelta = GetFrameTime();
+#endif
 
   /* Um unico prazo para lancar o dado e escolher a peca. */
   if (pstGame->eState == GAME_WAIT_DICE ||
@@ -973,7 +1018,7 @@ static void vUpdateGame(GAME *pstGame)
       pstGame->fDiceTimer += fDelta;
 
       if ((pstGame->iPlayer == HUMAN_PLAYER &&
-           (IsKeyPressed(KEY_SPACE) ||
+           (LUDO_KEY(KEY_SPACE) ||
             pstGame->fMoveTimer <= 0.0f)) ||
           (pstGame->iPlayer != HUMAN_PLAYER &&
            pstGame->fDiceTimer >= CPU_DELAY)) {
@@ -1051,7 +1096,7 @@ static void vUpdateGame(GAME *pstGame)
 
     case GAME_OVER:
 
-      if (IsKeyPressed(KEY_ENTER)) {
+      if (LUDO_KEY(KEY_ENTER)) {
         vReportClose(pstGame);
         vInitGame(pstGame);
         vReportOpen(pstGame);
@@ -1942,10 +1987,22 @@ static int iSelectPiece(const GAME *pstGame)
   Vector2 vMouse;
   int i;
 
+#ifdef __ANDROID__
+  if (!iLudoDown()) return -1;
+  vMouse = vLudoPoint();
+  if (vMouse.x >= BOARD_SIZE) {
+    for (i = 0; i < PIECE_COUNT; i++)
+      if (iCanMovePiece(pstGame, i) && vMouse.y >= 680 && vMouse.y < 736 &&
+          vMouse.x >= BOARD_SIZE + 8 + i*54 && vMouse.x < BOARD_SIZE + 58 + i*54)
+        return i;
+    return -1;
+  }
+#else
   if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
     return -1;
 
   vMouse = GetMousePosition();
+#endif
 
   for (i = PIECE_COUNT - 1; i >= 0; i--) {
 
@@ -2352,7 +2409,11 @@ static void vDrawBoard(void)
   vDrawArrow(7, 14,  0, -1);
 }
 
+#ifdef __ANDROID__
+int main(int argc, char **argv)
+#else
 int main(void)
+#endif
 {
   GAME stGame;
 
@@ -2367,20 +2428,37 @@ int main(void)
     "Ludo"
   );
 
+#ifdef __ANDROID__
+  LudoSuspend();
+#endif
   SetTargetFPS(60);
 
   while (!WindowShouldClose()) {
 
     vUpdateGame(&stGame);
+#ifdef __ANDROID__
+    vLudoClear();
+#endif
 
     BeginDrawing();
 
+#ifdef __ANDROID__
+    ClearBackground(DARKGRAY);
+    BeginMode2D(stLudoView());
+    DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, WHITE);
+#else
     ClearBackground(WHITE);
+#endif
 
     vDrawBoard();
     vDrawPieces(&stGame);
     vDrawHUD(&stGame);
 
+#ifdef __ANDROID__
+    if (giReportError || (gfpLan && (ferror(gfpLan) || ferror(gfpAi))))
+      DrawText("Erro nos relatorios", 760, 5, 17, RED);
+    EndMode2D();
+#endif
     EndDrawing();
   }
 

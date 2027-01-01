@@ -1,0 +1,67 @@
+#include <android_native_app_glue.h>
+#include <android/log.h>
+#include <errno.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include "raylib.h"
+
+extern struct android_app *GetAndroidApp(void);
+static int giDiscard = 2;
+static int giDown;
+static Vector2 gvPoint;
+static Camera2D gstView;
+
+/* All hooks run on the native glue thread, including polling in EndDrawing. */
+void LudoSuspend(void)
+{
+  giDiscard = 2;
+  giDown = 0;
+}
+
+void LudoDown(float x, float y, int w, int h)
+{
+  if (giDown || giDiscard || w <= 0 || h <= 0) return;
+  gvPoint.x = (x - gstView.offset.x)/gstView.zoom;
+  gvPoint.y = (y - gstView.offset.y)/gstView.zoom;
+  giDown = gvPoint.x >= 0 && gvPoint.x < 980 && gvPoint.y >= 0 && gvPoint.y < 750;
+}
+
+Camera2D stLudoView(void)
+{
+  float w = GetScreenWidth(), h = GetScreenHeight();
+  gstView.zoom = w/980 < h/750 ? w/980 : h/750;
+  gstView.offset.x = (w - 980*gstView.zoom)/2;
+  gstView.offset.y = (h - 750*gstView.zoom)/2;
+  return gstView;
+}
+
+float fLudoDelta(void)
+{
+  if (giDiscard) {
+    giDiscard--;
+    return 0;
+  }
+  return GetFrameTime();
+}
+
+int iLudoTouch(int key)
+{
+  if (!giDown || gvPoint.x < 750) return 0;
+  return key == KEY_SPACE ? gvPoint.y >= 210 && gvPoint.y < 400 :
+    gvPoint.y >= 390 && gvPoint.y < 450;
+}
+
+Vector2 vLudoPoint(void) { return gvPoint; }
+int iLudoDown(void) { return giDown; }
+void vLudoClear(void) { giDown = 0; }
+
+int iLudoDirectory(char *path, int size)
+{
+  const char *base = GetAndroidApp()->activity->internalDataPath;
+  int n;
+  struct stat s;
+  if (!base || *base != '/') return 0;
+  n = snprintf(path, size, "%s/reports/", base);
+  return n > 0 && n < size && (mkdir(path,0700)==0 || errno==EEXIST)
+    && stat(path,&s)==0 && S_ISDIR(s.st_mode);
+}
