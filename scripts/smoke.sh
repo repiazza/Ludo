@@ -72,7 +72,7 @@ ai=${lan%.log}.ai.log
 adb exec-out run-as "$sim" cat "files/reports/$ai" > "reports/$ai"
 adb exec-out screencap -p > winner.png
 python3 tests/replay_check.py "reports/$lan"
-tap_hud winner.png 410
+tap_hud winner.png 400
 sleep 2
 test "$(adb shell run-as "$sim" ls files/reports | grep -c '.ai.log')" -eq 2
 adb shell wm size reset
