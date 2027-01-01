@@ -70,3 +70,25 @@ int iLudoDirectory(char *path, int size)
   return n > 0 && n < size && (mkdir(path,0700)==0 || errno==EEXIST)
     && stat(path,&s)==0 && S_ISDIR(s.st_mode);
 }
+
+/* Avoid dropping whole strokes of the 10-pixel bitmap font on small screens. */
+void vHudText(const char *text, int x, int y, int size, Color color)
+{
+  Vector2 pos;
+  float height, width;
+  if (gstView.zoom >= 0.7f || size >= 24) {
+    DrawText(text, x, y, size, color);
+    return;
+  }
+  height = 10.0f / gstView.zoom;
+  if (height < size) height = size;
+  if (height > 25) height = 25;
+  width = MeasureTextEx(GetFontDefault(), text, height, 1).x;
+  if (width > 210) {
+    height *= 210 / width;
+    width = 210;
+  }
+  pos.x = x + width > 973 ? 973 - width : x;
+  pos.y = y + (size - height)/2;
+  DrawTextEx(GetFontDefault(), text, pos, height, 1, color);
+}
