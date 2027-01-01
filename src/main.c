@@ -10,6 +10,8 @@ extern void vLudoClear(void);
 extern float fLudoDelta(void);
 extern void LudoSuspend(void);
 static int giReportError;
+extern void vHudText(const char *, int, int, int, Color);
+#define DrawText vHudText
 #define LUDO_ROLL "Toque no dado"
 #define LUDO_NEW "Nova partida"
 #define LUDO_KEY iLudoTouch
@@ -2430,6 +2432,8 @@ int main(void)
 
 #ifdef __ANDROID__
   LudoSuspend();
+  if (stLudoView().zoom < 0.7f)
+    SetTextureFilter(GetFontDefault().texture, TEXTURE_FILTER_BILINEAR);
 #endif
   SetTargetFPS(60);
 

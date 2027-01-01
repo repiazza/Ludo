@@ -51,3 +51,5 @@ Em um diretório vazio, execute o binário report_test e passe o arquivo LAN con
 - [ ] Exportar o ZIP, abrir ambos os arquivos no destino e conferir o resultado.
 - [ ] Forçar parada, verificar histórico incompleto e novo identificador.
 - [ ] Medir memória e latência em partidas consecutivas e executar em aparelho com páginas de 16 KiB.
+
+O CI também gera o pacote isolado com.repiazza.ludo.simulation com `assembleSimulation`. Somente essa variante avança o tempo em 31 segundos por quadro ativo para produzir uma partida automática no emulador. O artefato simulator-only destina-se a testes. Para jogar use app-debug.apk.
