@@ -1,5 +1,12 @@
 plugins { id 'com.android.application' }
 android {
+    buildTypes {
+        simulation {
+            initWith debug
+            applicationIdSuffix '.simulation'
+            externalNativeBuild { cmake { arguments '-DLUDO_SIMULATION=ON' } }
+        }
+    }
     namespace 'com.repiazza.ludo'
     compileSdk 35
     buildToolsVersion '35.0.0'

@@ -66,8 +66,14 @@ jobs:
         run: |
           scripts/build-android.sh | tee verification.txt
           cp android/app/build/outputs/apk/debug/app-debug.apk .
+          (cd android && ./gradlew --no-daemon :app:assembleSimulation)
+          cp android/app/build/outputs/apk/simulation/app-simulation.apk .
           sha256sum app-debug.apk > SHA256SUMS
           "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang" -O2 -ffp-contract=off -Isrc tests/trajectory.c -lm -o trajectory
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: simulator-only
+          path: app-simulation.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: android-${{ github.sha }}
@@ -85,6 +91,9 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: android-${{ github.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: simulator-only
       - run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
         with:
@@ -99,3 +108,4 @@ jobs:
             *.png
             *.txt
             layout.xml
+            reports/*.log

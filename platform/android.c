@@ -41,7 +41,12 @@ float fLudoDelta(void)
     giDiscard--;
     return 0;
   }
+#ifdef LUDO_SIMULATION
+  /* Separate CI package: exercise all turn states without waiting 30 s. */
+  return 31.0f;
+#else
   return GetFrameTime();
+#endif
 }
 
 int iLudoTouch(int key)

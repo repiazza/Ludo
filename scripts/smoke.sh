@@ -4,7 +4,8 @@ pkg=com.repiazza.ludo
 trap 'adb logcat -d > logcat.txt' EXIT
 adb logcat -c
 adb install -r app-debug.apk
-adb shell am start -W -n "$pkg/.MainActivity"
+play() {
+adb shell am start -W -n "$1/$pkg.MainActivity"
 sleep 2
 adb shell uiautomator dump /sdcard/layout.xml
 adb pull /sdcard/layout.xml .
@@ -16,6 +17,8 @@ print((x+r)//2,(y+t)//2)
 PY
 )
 adb shell input tap "$x" "$y"
+}
+play "$pkg"
 sleep 5
 adb shell dumpsys activity activities > activities.txt
 grep -E '(ResumedActivity|topResumedActivity).*GameActivity' activities.txt
@@ -31,5 +34,25 @@ adb push trajectory /data/local/tmp/trajectory
 adb shell chmod 755 /data/local/tmp/trajectory
 adb exec-out /data/local/tmp/trajectory > events
 echo 'bf71e95d4719e21a8cc101a3c7f84cfcbd1b2a96610801b67193200157b7d9aa  events' | sha256sum -c -
+# Exercise a second aspect ratio and real report storage in a test-only APK.
+adb shell am force-stop "$pkg"
+adb shell wm size 800x1280
+adb install -r app-simulation.apk
+sim=$pkg.simulation
+play "$sim"
+sleep 4
+adb exec-out screencap -p > tablet.png
+mkdir -p reports
+lan=$(adb shell run-as "$sim" ls files/reports | tr -d '\r' | grep -E '_[0-9]{4}\.log$' | tail -1)
+for attempt in {1..120}; do
+  adb exec-out run-as "$sim" cat "files/reports/$lan" > "reports/$lan"
+  if grep -q 'RESULT=FINISHED' "reports/$lan"; then break; fi
+  sleep 3
+done
+ai=${lan%.log}.ai.log
+adb exec-out run-as "$sim" cat "files/reports/$ai" > "reports/$ai"
+adb exec-out screencap -p > winner.png
+python3 tests/replay_check.py "reports/$lan"
+adb shell wm size reset
 adb logcat -b crash -d > crash.txt
 if grep -q "$pkg" crash.txt; then exit 1; fi
